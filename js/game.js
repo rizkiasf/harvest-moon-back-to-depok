@@ -1,4 +1,4 @@
-/* Harvest Moon Back to Depok v25 - bundle: audio.js, assets.js, data.js, world_data.js, ultah_store.js, engine.js, main.js */
+/* Harvest Moon Back to Depok v26 - bundle: audio.js, assets.js, data.js, world_data.js, ultah_store.js, engine.js, main.js */
 ;
 
 /* ===== js/audio.js ===== */
@@ -351,7 +351,7 @@
   // batas hits InfinityFree (dulu 3.332 request sekali loading). Byte PNG di dalam
   // paket persis file aslinya, kualitas tidak berubah. Interior bg webp besar tetap
   // file sendiri dan dimuat lazy saat masuk ruangan, peta/menu-bg juga lazy.
-  var PACK_VERSION = '20261227-btd25';
+  var PACK_VERSION = '20261227-btd26';
   var PACKS = ['misc', 'player-near', 'player-near-run', 'player-nara', 'env-0', 'env-1', 'npc-0', 'npc-1', 'npc-2', 'npc-3'];
   var URLS = {};
   var LAZY_LOADING = {};
@@ -4542,7 +4542,10 @@
           if (!isBlocked(map, bx, p.y)) p.x = bx;
           if (!isBlocked(map, p.x, by)) p.y = by;
           p.walkPhase += Math.hypot(p.x - ox2, p.y - oy2) / 2.125;
-        } else { p.vx = 0; p.vy = 0; p.moving = false; }
+          // Sudah pelan: langsung pose diam kaki rapat (frame 0), sisa
+          // meluncur 1-2px tidak terlihat, tidak tertinggal pose stride.
+          if (Math.hypot(p.vx, p.vy) < 20) p.moving = false;
+        } else { p.vx = 0; p.vy = 0; p.moving = false; p.walkPhase = 0; }
         p.running = false; p._runLatch = false;
         p._candDir = null; p._candT = 0;
       }
