@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Edit Aula Ulang Tahun — Harvest Moon Back to Depok</title>
+<style>
+body{font-family:Georgia,serif;background:#f7ead2;color:#4a2f18;margin:0;padding:16px}
+.box{max-width:640px;margin:auto;background:#fff8ea;border:3px solid #8a5a34;border-radius:14px;padding:18px}
+h1{font-size:1.4rem;text-align:center}
+label{display:block;margin:14px 0 4px;font-weight:bold}
+input[type=text],textarea{width:100%;box-sizing:border-box;padding:9px;border:2px solid #c99a63;border-radius:8px;font:inherit}
+button{background:#8a5a34;color:#fff;border:0;border-radius:9px;padding:10px 16px;font:inherit;cursor:pointer;margin:6px 4px 0 0}
+button.secondary{background:#c99a63}
+img.preview{max-width:100%;border-radius:10px;margin-top:8px}
+.gallery{display:flex;flex-wrap:wrap;gap:8px}
+.gallery figure{margin:0;width:110px}
+.gallery img{width:110px;height:84px;object-fit:cover;border-radius:8px}
+#success{display:none;background:#dff3d8;border:2px solid #5da24a;border-radius:9px;padding:10px;margin-top:12px}
+a{color:#8a5a34}
+</style>
+</head>
+<body>
+<div class="box">
+<h1>Edit Aula Ulang Tahun</h1>
+<p>Ubah semua isi Aula Ulang Tahun di sini. Perubahan tersimpan di browser ini dan langsung tampil di game.</p>
+<label for="hallName">Nama Aula</label>
+<input type="text" id="hallName" maxlength="40">
+<label for="hostName">Nama Host di Samping Kue</label>
+<input type="text" id="hostName" maxlength="30">
+<label for="hostGreeting">Ucapan Host (tulis {NAMA} untuk nama pemain)</label>
+<textarea id="hostGreeting" rows="3"></textarea>
+<label for="bookTitle">Judul Buku Ulang Tahun</label>
+<input type="text" id="bookTitle" maxlength="60">
+<label for="bookPages">Isi Buku (satu halaman per baris)</label>
+<textarea id="bookPages" rows="6"></textarea>
+<label for="frameCaption">Keterangan Bingkai Foto Besar</label>
+<input type="text" id="frameCaption" maxlength="60">
+<button id="save-meta">Simpan Teks Aula</button>
+<label>Foto Bingkai Besar</label>
+<input type="file" id="frame-file" accept="image/*">
+<button class="secondary" id="frame-clear">Hapus Foto Bingkai</button>
+<img class="preview" id="frame-preview" alt="">
+<label>Galeri Foto Kita (maksimal 12)</label>
+<input type="file" id="gallery-file" accept="image/*" multiple>
+<div class="gallery" id="gallery"></div>
+<label>Musik Aula Ulang Tahun (MP3 dari HP kamu)</label>
+<input type="file" id="music-file" accept="audio/*,.mp3">
+<button class="secondary" id="music-clear">Hapus Musik</button>
+<p id="music-status"></p>
+<div id="success">Tersimpan. Buka game dan masuk Aula Ulang Tahun untuk melihatnya.</div>
+<p><a href="../">Kembali ke Game</a></p>
+</div>
+<script src="../js/data.js?v=20261227-btd21"></script>
+<script src="../js/ultah_store.js?v=20261227-btd21"></script>
+<script>
+(function () {
+  var store = window.HM.UltahStore;
+  var meta = store.loadMeta();
+  function $(id) { return document.getElementById(id); }
+  $('hallName').value = meta.hallName || '';
+  $('hostName').value = meta.hostName || '';
+  $('hostGreeting').value = meta.hostGreeting || '';
+  $('bookTitle').value = meta.bookTitle || '';
+  $('bookPages').value = (meta.bookPages || []).join('\n');
+  $('frameCaption').value = meta.frameCaption || '';
+  function ok() { $('success').style.display = 'block'; setTimeout(function(){ $('success').style.display='none'; }, 3500); }
+  $('save-meta').onclick = function () {
+    meta.hallName = $('hallName').value;
+    meta.hostName = $('hostName').value;
+    meta.hostGreeting = $('hostGreeting').value;
+    meta.bookTitle = $('bookTitle').value;
+    meta.bookPages = $('bookPages').value.split('\n').filter(function (s) { return s.trim(); });
+    meta.frameCaption = $('frameCaption').value;
+    store.saveMeta(meta); ok();
+  };
+  function readFile(file, cb) { var r = new FileReader(); r.onload = function () { cb(r.result); }; r.readAsDataURL(file); }
+  store.getFramePhoto().then(function (url) { if (url) $('frame-preview').src = url; });
+  $('frame-file').onchange = function () {
+    var f = this.files[0]; if (!f) return;
+    readFile(f, function (url) { store.setFramePhoto(url).then(function () { $('frame-preview').src = url; ok(); }); });
+  };
+  $('frame-clear').onclick = function () { store.clearFramePhoto().then(function () { $('frame-preview').removeAttribute('src'); ok(); }); };
+  function renderGallery() {
+    store.getGallery().then(function (arr) {
+      var g = $('gallery'); g.innerHTML = '';
+      arr.forEach(function (url, i) {
+        var fig = document.createElement('figure');
+        var img = document.createElement('img'); img.src = url;
+        var btn = document.createElement('button'); btn.textContent = 'Hapus'; btn.className = 'secondary';
+        btn.onclick = function () { arr.splice(i, 1); store.setGallery(arr).then(renderGallery); };
+        fig.appendChild(img); fig.appendChild(btn); g.appendChild(fig);
+      });
+    });
+  }
+  renderGallery();
+  $('gallery-file').onchange = function () {
+    var files = Array.prototype.slice.call(this.files);
+    store.getGallery().then(function (arr) {
+      var pending = files.length;
+      files.forEach(function (f) {
+        readFile(f, function (url) {
+          if (arr.length < 12) arr.push(url);
+          if (--pending === 0) store.setGallery(arr).then(function () { renderGallery(); ok(); });
+        });
+      });
+    });
+  };
+  function musicStatus() {
+    store.getMusicBlob().then(function (b) {
+      $('music-status').textContent = b ? 'Musik MP3 tersimpan, bunyi saat masuk aula.' : 'Belum ada MP3, melodi bawaan yang bunyi.';
+    });
+  }
+  musicStatus();
+  $('music-file').onchange = function () {
+    var f = this.files[0]; if (!f) return;
+    store.setMusicBlob(f).then(function () {
+      meta.hasCustomMusic = true; store.saveMeta(meta); musicStatus(); ok();
+    });
+  };
+  $('music-clear').onclick = function () {
+    store.clearMusicBlob().then(function () {
+      meta.hasCustomMusic = false; store.saveMeta(meta); musicStatus(); ok();
+    });
+  };
+})();
+</script>
+</body>
+</html>

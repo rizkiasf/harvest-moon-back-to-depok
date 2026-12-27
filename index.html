@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Harvest Moon Back to Depok</title>
+  <script>
+  window.addEventListener('error',function(e){
+    var t=document.getElementById('loading-text');
+    var b=document.getElementById('btn-start-loading');
+    if(t&&b&&b.classList.contains('hidden')){
+      t.textContent='Ada file lama yang tercampur. Ketuk MULAI ULANG untuk memuat versi terbaru.';
+      b.textContent='MULAI ULANG';b.classList.remove('hidden');
+      b.onclick=function(){location.replace(location.pathname+'?v=20261227-btd21&r='+Date.now());};
+    }
+  },true);
+  </script>
+  <link rel="stylesheet" href="style.css?v=20261227-btd21">
+</head>
+<body>
+  <div id="app-container">
+    <!-- Loading Screen -->
+    <div id="loading-screen" class="screen active">
+      <div class="loading-box">
+        <div class="logo-eyebrow">DESA BEJI &bull; KOTA DEPOK</div>
+        <h1 class="title">Harvest Moon</h1>
+        <h2 class="subtitle">Back to Depok</h2>
+        <div class="sprout-row" aria-hidden="true">
+          <img class="sprout-stage" data-stage="0" data-asset="assets/crops/turnip_0.png" alt="">
+          <img class="sprout-stage" data-stage="1" data-asset="assets/crops/turnip_1.png" alt="">
+          <img class="sprout-stage" data-stage="2" data-asset="assets/crops/turnip_2.png" alt="">
+          <img class="sprout-stage" data-stage="3" data-asset="assets/crops/turnip_3.png" alt="">
+        </div>
+        <div class="progress-bar-outer">
+          <div id="loading-bar" class="progress-bar-inner"></div>
+          <img id="loading-sprout" data-asset="assets/crops/turnip_1.png" alt="" aria-hidden="true">
+        </div>
+        <p id="loading-text">Memuat Aset... 0%</p>
+        <p id="loading-tip" class="loading-tip">Tips: Siram tanaman tiap pagi supaya cepat panen.</p>
+        <button id="btn-start-loading" class="btn-wood btn-start-green hidden">MULAI</button>
+      </div>
+    </div>
+
+    <!-- Main Menu Screen: design v1 (awal game pertama) -->
+    <div id="menu-screen" class="screen hidden">
+      <div class="title-wrap">
+        <div class="title-left">
+          <div class="title-logo-card">
+            <div class="logo-eyebrow">BEJI &bull; KOTA DEPOK</div>
+            <h1 class="game-title">Harvest Moon<br><span class="sub">Back to Depok</span></h1>
+            <p class="logo-sub">Warisan kebun kakek &bull; 1 tahun &bull; 4 musim &bull; acara desa</p>
+          </div>
+          <div class="menu-buttons">
+            <button id="btn-new-game" class="btn-wood btn-start-green"><img class="btn-icon" data-asset="assets/crops/turnip_3.png" alt="">MULAI</button>
+            <button id="btn-load-game" class="btn-wood disabled"><img class="btn-icon" data-asset="assets/icons/calendar_icon.png" alt="">LANJUT</button>
+            <button id="btn-settings" class="btn-wood secondary"><img class="btn-icon" data-asset="assets/icons/bucket.png" alt="">PENGATURAN</button>
+          </div>
+          <div id="save-hint" class="save-hint"></div>
+        </div>
+        <div class="title-right">
+          <div class="char-select-panel">
+            <div class="panel-heading">Pilih Karakter &amp; Namamu</div>
+            <div class="char-grid">
+              <button type="button" class="char-card selected" data-gender="cowok" data-default-name="Near">
+                <img data-asset="assets/chars/near/down_4.png" alt="Near">
+                <span class="char-label">Near</span><small>Topi Merah</small>
+              </button>
+              <button type="button" class="char-card" data-gender="cewek" data-default-name="Nara">
+                <img data-asset="assets/chars/nara/down_4.png" alt="Nara">
+                <span class="char-label">Nara</span><small>Pita Pink</small>
+              </button>
+            </div>
+            <label class="title-name-row">Nama: <input type="text" id="title-name-input" maxlength="12" value="Near"><span id="title-name-count">4/12</span></label>
+            <label class="title-name-row">Kebun: <input type="text" id="title-farm-input" maxlength="18" value="Near Plantation"></label>
+            <div class="title-name-row title-birth-row"><span>Ulang Tahun:</span>
+              <select id="title-birth-season" aria-label="Musim ulang tahun">
+                <option value="Semi">Semi</option><option value="Panas">Panas</option>
+                <option value="Gugur">Gugur</option><option value="Dingin">Dingin</option>
+              </select>
+              <input type="number" id="title-birth-day" min="1" max="30" value="10" aria-label="Tanggal ulang tahun">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- New Game Character Creator Modal -->
+    <div id="creator-modal" class="modal hidden">
+      <div class="modal-box panel-wood">
+        <h2 class="panel-title">Karakter Baru</h2>
+        <div class="form-group">
+          <label>Jenis Kelamin:</label>
+          <div class="radio-group">
+            <label><input type="radio" name="gender" value="cowok" checked> Laki-laki</label>
+            <label><input type="radio" name="gender" value="cewek"> Perempuan</label>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Nama Pemain (maks 12):</label>
+          <input type="text" id="input-name" maxlength="12" value="Raka">
+        </div>
+        <div class="form-group">
+          <label>Nama Kebun:</label>
+          <input type="text" id="input-farm" maxlength="18" value="Near Plantation">
+        </div>
+        <div class="form-group">
+          <label>Ulang Tahun:</label>
+          <div class="inline-inputs">
+            <select id="input-birth-season">
+              <option value="Semi">Semi</option>
+              <option value="Panas">Panas</option>
+              <option value="Gugur">Gugur</option>
+              <option value="Dingin">Dingin</option>
+            </select>
+            <input type="number" id="input-birth-day" min="1" max="30" value="10">
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-create-start" class="btn-wood">MULAI PETUALANGAN</button>
+          <button id="btn-create-cancel" class="btn-wood secondary">BATAL</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Screen (Canvas & HUD) -->
+    <div id="game-screen" class="screen hidden">
+      <canvas id="game-canvas" width="640" height="360"></canvas>
+
+      <!-- HUD Overlay -->
+      <div id="hud-top" class="hud-panel">
+        <div class="hud-item hud-pill"><span id="hud-season">Musim Semi</span></div>
+        <div class="hud-item hud-pill"><span id="hud-day">Hari 1</span></div>
+        <div class="hud-item hud-pill"><span id="hud-time">06.00</span></div>
+        <div class="hud-item hud-pill love-text"><img class="hud-icon" data-asset="assets/icons/heart_big.png" alt=""><span id="hud-love">0</span></div>
+        <div class="hud-item hud-pill gold-text"><img class="hud-icon" data-asset="assets/icons/coin.png" alt=""><span id="hud-gold">0</span>&nbsp;G</div>
+        <span id="hud-dayname" class="hidden">Sen</span><span id="hud-weather" class="hidden">[Cerah]</span>
+        <div class="hud-item stamina-bar-wrap">
+          <div id="hud-stamina-bar" class="stamina-bar-inner"></div>
+        </div>
+      </div>
+
+      <div id="hud-location" class="location-pill">Kebun Near Plantation</div>
+      <!-- Top Right Controls & Menu Triggers -->
+      <div id="hud-menu-triggers">
+        <button id="btn-open-bag" class="btn-hud">Tas</button>
+        <button id="btn-open-map" class="btn-hud">Peta</button>
+        <button id="btn-open-calendar" class="btn-hud">Kalender</button>
+        <button id="btn-open-citizens" class="btn-hud">Warga</button>
+        <button id="btn-open-pause" class="btn-hud">Menu</button>
+      </div>
+
+      <!-- Hotbar kayu bawah tengah -->
+      <div id="hud-hotbar" class="hotbar-container">
+        <button type="button" class="hotbar-slot active" data-slot="0" aria-label="Slot alat 1"><span class="slot-num">1</span><span class="slot-icon"></span></button>
+        <button type="button" class="hotbar-slot" data-slot="1" aria-label="Slot alat 2"><span class="slot-num">2</span><span class="slot-icon"></span></button>
+        <button type="button" class="hotbar-slot" data-slot="2" aria-label="Slot alat 3"><span class="slot-num">3</span><span class="slot-icon"></span></button>
+        <button type="button" class="hotbar-slot" data-slot="3" aria-label="Slot alat 4"><span class="slot-num">4</span><span class="slot-icon"></span></button>
+        <button type="button" class="hotbar-slot" data-slot="4" aria-label="Slot alat 5"><span class="slot-num">5</span><span class="slot-icon"></span></button>
+      </div>
+
+      <!-- On-screen Virtual Controls for Mobile/Touch -->
+      <div id="virtual-controls">
+        <div id="joystick-zone">
+          <div id="joystick-base">
+            <div id="joystick-stick"></div>
+          </div>
+        </div>
+        <div id="action-btn-zone">
+          <button id="btn-action" class="btn-action-large">AKSI</button>
+        </div>
+      </div>
+
+      <!-- Notification Panel -->
+      <div id="notification-box" class="notification-panel hidden"></div>
+    </div>
+
+    <button id="btn-skip-cutscene" class="btn-skip-cutscene hidden">Lewati Tutorial</button>
+
+    <!-- Dialog Overlay -->
+    <div id="dialog-overlay" class="dialog-overlay hidden">
+      <div class="dialog-box panel-wood">
+        <div class="dialog-header">
+          <span id="dialog-speaker-name">Pak Budi</span>
+        </div>
+        <div class="dialog-body"><div id="dialog-portrait"></div>
+          <p id="dialog-text">Selamat datang di Desa Beji!</p>
+        </div>
+        <div id="dialog-options" class="dialog-options hidden"></div>
+        <div class="dialog-footer">
+          <span class="dialog-hint">Tekan AKSI atau Spasi untuk lanjut</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-Game Menu Modals (Tas, Peta, Kalender, Warga, Toko, dll.) -->
+    <div id="game-modal" class="modal hidden">
+      <div id="game-modal-content" class="modal-box panel-wood wide-modal">
+        <div class="modal-header">
+          <h2 id="modal-title">Tas</h2>
+          <button id="btn-close-modal" class="btn-close">X</button>
+        </div>
+        <div id="modal-body" class="modal-body">
+          <!-- Content dynamically rendered -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Portrait Warning Screen -->
+    <div id="portrait-warning" class="screen hidden">
+      <div class="warning-box">
+        <h2>Putar Perangkat Anda</h2>
+        <p>Game ini hanya dapat dimainkan dalam mode Landscape.</p>
+        <button id="btn-portrait-landscape" class="btn-wood btn-portrait-landscape" type="button">Klik di sini</button>
+        <p class="portrait-hint">Biar auto landscape dan full layar</p>
+        <p id="portrait-status" class="portrait-status" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Scripts -->
+  <script src="js/game.js?v=20261227-btd21"></script>
+</body>
+</html>
