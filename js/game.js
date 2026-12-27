@@ -1,4 +1,4 @@
-/* Harvest Moon Back to Depok v21 - bundle: audio.js, assets.js, data.js, world_data.js, ultah_store.js, engine.js, main.js */
+/* Harvest Moon Back to Depok v22 - bundle: audio.js, assets.js, data.js, world_data.js, ultah_store.js, engine.js, main.js */
 ;
 
 /* ===== js/audio.js ===== */
@@ -348,7 +348,7 @@
   // batas hits InfinityFree (dulu 3.332 request sekali loading). Byte PNG di dalam
   // paket persis file aslinya, kualitas tidak berubah. Interior bg webp besar tetap
   // file sendiri dan dimuat lazy saat masuk ruangan, peta/menu-bg juga lazy.
-  var PACK_VERSION = '20261227-btd21';
+  var PACK_VERSION = '20261227-btd22';
   var PACKS = ['misc', 'player-near', 'player-nara', 'env-0', 'env-1', 'npc-0', 'npc-1', 'npc-2', 'npc-3'];
   var URLS = {};
   var LAZY_LOADING = {};
@@ -748,23 +748,83 @@
         // Naik-turun badan ada di frame (bob pose passing), seperti siklus Nara v15.
         ctx.drawImage(img, x - camX - w / 2, y - camY - h + 4, w, h);
       }
+      var NPC_TOOL = { menyapu:'assets/icons/brush.png', menyiram:'assets/icons/tool_water.png',
+        makan:'assets/icons/bread.png', mancing:'assets/icons/tool_rod.png', menempa:'assets/icons/tool_hammer.png',
+        menggergaji:'assets/icons/tool_axe.png', menambang:'assets/icons/tool_hammer.png',
+        berteduh:'assets/icons/tool_umbrella.png', kerja:'assets/icons/tool_basket.png' };
       HM.NPCS.forEach(function (npc) {
         var rt = npcRuntime && npcRuntime[npc.id];
         if (!rt || rt.map !== map.id) return;
         entities.push({ y: rt.y, draw: function () {
           var hh = npc.small ? (map.isInterior ? 47 : 34) : (map.isInterior ? 64 : 46);
-          var working = !rt.moving && rt.activity && rt.activity !== 'istirahat';
-          var bobY = working ? Math.abs(Math.sin(now * 5 + npc.id.length)) * 2.2 : 0;
-          if (rt.doing === 'duduk' && !rt.moving) hh = hh * 0.82;
-          drawChar('assets/npc/' + npc.id, rt.x, rt.y - bobY, rt.dir, rt.moving, rt.walkPhase || 0, hh);
-          if (working && !rt.nearPlayer) {
-            var ex = rt.x - camX + 16, ey = rt.y - camY - hh - 8 + Math.sin(now * 3 + npc.id.length) * 2;
-            ctx.fillStyle = 'rgba(255,250,230,.92)';
-            ctx.beginPath(); ctx.ellipse(ex, ey, 8, 6.5, 0, 0, 7); ctx.fill();
-            ctx.strokeStyle = 'rgba(122,84,40,.8)'; ctx.lineWidth = 1; ctx.stroke();
-            ctx.fillStyle = rt.doing === 'ngobrol' ? '#e05a7a' : '#c98a2e';
-            ctx.font = 'bold 8px sans-serif'; ctx.textAlign = 'center';
-            ctx.fillText(rt.doing === 'ngobrol' ? '...' : (rt.doing === 'duduk' ? 'z' : '*'), ex, ey + 3);
+          var doing = rt.doing || 'kerja';
+          var active = !rt.moving && doing !== 'tidur';
+          var t = now * 5 + (rt.actT || 0) + npc.id.length;
+          var bobY = 0, lean = 0, phase = rt.walkPhase || 0, moving = rt.moving;
+          if (active) {
+            // Animasi kegiatan terlihat: frame kaki melangkah di tempat untuk kerja
+            // fisik, badan miring mengikuti ayunan alat, duduk lebih rendah, makan
+            // mengangguk, ngobrol mengangguk pelan, festival melompat kecil.
+            if (['kerja','menyapu','menyiram','menempa','menggergaji','menambang','berteduh'].indexOf(doing) >= 0) {
+              moving = true; phase = (rt.actT || now) * 7 + npc.id.length;
+              lean = Math.sin(t * 1.6) * 0.09; bobY = Math.abs(Math.sin(t * 1.6)) * 2.4;
+            } else if (doing === 'mancing') {
+              lean = 0.05 + Math.max(0, Math.sin(now * 1.4 + npc.id.length)) * 0.07;
+              bobY = Math.sin(now * 2 + npc.id.length) * 0.8;
+            } else if (doing === 'duduk') {
+              hh *= 0.82; bobY = Math.sin(now * 1.8 + npc.id.length) * 0.7;
+            } else if (doing === 'makan' || doing === 'ngobrol' || doing === 'menyapa') {
+              bobY = Math.abs(Math.sin(now * (doing === 'makan' ? 4 : 3) + npc.id.length)) * 1.8;
+              lean = Math.sin(now * 3 + npc.id.length) * 0.035;
+            } else if (doing === 'merayakan') {
+              moving = true; phase = (rt.actT || now) * 9;
+              bobY = Math.abs(Math.sin(now * 6 + npc.id.length)) * 5;
+            } else if (doing === 'jalan') {
+              bobY = Math.abs(Math.sin(now * 4 + npc.id.length)) * 1.2;
+            }
+          }
+          if (doing === 'tidur') { hh *= 0.72; bobY = Math.sin(now * 1.2 + npc.id.length) * 0.6; }
+          ctx.save();
+          ctx.translate(rt.x - camX, rt.y - camY);
+          ctx.rotate(lean);
+          ctx.translate(-(rt.x - camX), -(rt.y - camY));
+          drawChar('assets/npc/' + npc.id, rt.x, rt.y - bobY, rt.dir, moving, phase, hh);
+          ctx.restore();
+          // Alat kegiatan dari ikon aset asli, berayun mengikuti badan.
+          var toolPath = NPC_TOOL[doing];
+          if (active && toolPath) {
+            var tool = self.img(toolPath);
+            if (tool) {
+              var swing = Math.sin(t * 1.6) * 0.55;
+              var tx = rt.x - camX + (rt.dir && rt.dir.indexOf('left') !== -1 ? -15 : 15);
+              var ty = rt.y - camY - hh * 0.42 + Math.cos(t * 1.6) * 3;
+              ctx.save(); ctx.translate(tx, ty); ctx.rotate(swing);
+              ctx.drawImage(tool, -8, -8, 16, 16); ctx.restore();
+              if ((doing === 'menempa' || doing === 'menambang') && Math.sin(t * 1.6) > 0.92) {
+                ctx.strokeStyle = 'rgba(255,210,90,.95)'; ctx.lineWidth = 1.4;
+                for (var sp = 0; sp < 4; sp++) {
+                  var sa = sp * 1.7 + now;
+                  ctx.beginPath(); ctx.moveTo(tx + 6, ty + 6);
+                  ctx.lineTo(tx + 6 + Math.cos(sa) * 7, ty + 6 + Math.sin(sa) * 7); ctx.stroke();
+                }
+              }
+            }
+          }
+          // Bubble kegiatan jelas (teks pendek), bukan label nama melayang.
+          var bubble = rt.bubble || (doing === 'tidur' ? 'Zzz' : '');
+          if (bubble && (active || doing === 'tidur' || doing === 'menyapa')) {
+            ctx.font = 'bold 8px sans-serif';
+            var bw = Math.max(24, ctx.measureText(bubble).width + 12);
+            var bx = rt.x - camX - bw / 2, by = rt.y - camY - hh - 17 + Math.sin(now * 3 + npc.id.length) * 1.5;
+            ctx.fillStyle = 'rgba(255,250,230,.94)';
+            ctx.strokeStyle = 'rgba(122,84,40,.85)'; ctx.lineWidth = 1;
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(bx, by, bw, 13, 6); else ctx.rect(bx, by, bw, 13);
+            ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(rt.x - camX - 3, by + 13); ctx.lineTo(rt.x - camX + 3, by + 13);
+            ctx.lineTo(rt.x - camX, by + 17); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = doing === 'ngobrol' || doing === 'menyapa' ? '#c2436b' : '#7a5428';
+            ctx.textAlign = 'center'; ctx.fillText(bubble, rt.x - camX, by + 9.5);
           }
         }});
       });
@@ -2770,109 +2830,483 @@
     return null;
   }
 
-  function computeNpcPlacement(npc) {
-    // Tutorial Hari 1: Pak Budi menunggu di dekat gerbang kebun untuk memberi Cangkul
+  // ===== AI warga v22: rutinitas per peran, jalan antar-map lewat pintu/exit =====
+  // Analisis v21: jadwal lama hanya titik tujuan per jam; pindah map = teleport,
+  // kegiatan hanya bob 2px + bubble '*', beberapa warga 1 titik seharian, dan
+  // dekat pemain berhenti tanpa batas. Di v22 tiap warga punya blok rutinitas
+  // (tempat + titik kegiatan + animasi), berjalan dengan A* di dalam map dan
+  // rute pintu/exit antar-map, berganti titik kegiatan, berteduh saat hujan,
+  // pulang tidur malam, dan menyapa pemain sebentar lalu lanjut kegiatan.
+  function npcSeg(from, to, map, x, y, doing, activity, spots) {
+    return { from: from, to: to, map: map, x: x, y: y, doing: doing, activity: activity,
+      spots: spots || [[x, y], [x + 1.6, y + 0.6], [x - 1.4, y + 0.8]] };
+  }
+  function npcSleep(map, x, y) {
+    return npcSeg(0, 1440, map, x, y, 'tidur', 'tidur', [[x, y]]);
+  }
+  var NPC_ROUTINES = {
+    cila: [
+      npcSeg(360, 450, 'desa', 24, 9.6, 'menyapu', 'menyapu depan klinik', [[24,9.6],[22.5,10.4],[25.5,10.2]]),
+      npcSeg(450, 720, 'int_klinik_cila', 8, 4.2, 'kerja', 'merawat pasien', [[8,4.2],[11,4.2],[6,7.5],[13,7.5]]),
+      npcSeg(720, 780, 'desa', 26, 16.8, 'makan', 'makan siang', [[26,16.8],[24.5,15.5]]),
+      npcSeg(780, 1020, 'int_klinik_cila', 10, 4.2, 'kerja', 'merawat pasien', [[10,4.2],[6,4.2],[13,7.5],[5,8]]),
+      npcSeg(1020, 1140, 'desa', 18, 13.5, 'jalan', 'jalan sore menyapa warga', [[18,13.5],[14,15],[21,12],[16,10.5]]),
+      npcSeg(1140, 1200, 'int_klinik_cila', 9, 7.5, 'kerja', 'membereskan klinik', [[9,7.5],[5,8],[13,8]]),
+      npcSleep('int_klinik_cila', 14, 8)
+    ],
+    arman: [
+      npcSeg(360, 450, 'int_klinik_cila', 12, 7.5, 'kerja', 'menyiapkan obat', [[12,7.5],[14,4.2],[5,8]]),
+      npcSeg(450, 720, 'int_klinik_cila', 12, 4.2, 'kerja', 'memeriksa pasien', [[12,4.2],[8,4.2],[14,7.5]]),
+      npcSeg(720, 780, 'desa', 11, 16.8, 'makan', 'makan siang', [[11,16.8],[13,15.5]]),
+      npcSeg(780, 1020, 'int_klinik_cila', 11, 4.2, 'kerja', 'memeriksa pasien', [[11,4.2],[14,4.2],[6,7.5]]),
+      npcSeg(1020, 1110, 'desa', 17, 12, 'jalan', 'jalan sore', [[17,12],[20,14],[14,13]]),
+      npcSeg(1110, 1200, 'int_klinik_cila', 9, 8, 'kerja', 'mencatat rekam pasien', [[9,8],[13,8],[5,7.5]]),
+      npcSleep('int_klinik_cila', 14.8, 8.6)
+    ],
+    icha: [
+      npcSeg(360, 450, 'kawasan_barat', 8, 9.6, 'menyiram', 'menyiram bunga', [[8,9.6],[5.5,10.4],[10.5,10.2],[7,12]]),
+      npcSeg(450, 720, 'int_toko_icha', 8, 4.2, 'kerja', 'merangkai bunga', [[8,4.2],[11,4.2],[5,7.5],[13,7.5]]),
+      npcSeg(720, 780, 'kawasan_barat', 14, 11, 'makan', 'makan siang', [[14,11],[12,13]]),
+      npcSeg(780, 1050, 'int_toko_icha', 10, 4.2, 'kerja', 'merangkai bunga', [[10,4.2],[6,4.2],[13,8],[5,8]]),
+      npcSeg(1050, 1140, 'kawasan_barat', 12, 12, 'jalan', 'jalan sore', [[12,12],[16,10],[9,14]]),
+      npcSeg(1140, 1200, 'int_toko_icha', 9, 7.5, 'kerja', 'membereskan vas bunga', [[9,7.5],[13,8],[5,8]]),
+      npcSleep('int_toko_icha', 14, 8)
+    ],
+    hadi: [
+      npcSeg(360, 450, 'hutan', 10, 10, 'kerja', 'mengumpulkan kayu', [[10,10],[13,12],[7,13],[15,9]]),
+      npcSeg(450, 720, 'int_rumah_hadi', 8, 4.2, 'menggergaji', 'menggergaji kayu', [[8,4.2],[11,4.2],[5,7.5],[13,7.5]]),
+      npcSeg(720, 780, 'hutan', 13, 12, 'makan', 'makan siang', [[13,12],[11,14]]),
+      npcSeg(780, 1020, 'int_rumah_hadi', 10, 4.2, 'menggergaji', 'membuat perabot kayu', [[10,4.2],[6,4.2],[13,8]]),
+      npcSeg(1020, 1140, 'hutan', 16, 11, 'kerja', 'memeriksa pohon hutan', [[16,11],[20,13],[12,15],[24,10]]),
+      npcSeg(1140, 1200, 'int_rumah_hadi', 9, 7.5, 'kerja', 'membereskan bengkel kayu', [[9,7.5],[13,8],[5,8]]),
+      npcSleep('int_rumah_hadi', 14, 8)
+    ],
+    ashari: [
+      npcSeg(360, 450, 'desa', 31, 9.6, 'menyapu', 'menyapu depan toko', [[31,9.6],[29,10.4],[33,10.2]]),
+      npcSeg(450, 720, 'int_toko_ashari', 8, 4.2, 'kerja', 'menata rak toko', [[8,4.2],[11,4.2],[5,7.5],[13,7.5]]),
+      npcSeg(720, 780, 'desa', 22, 14, 'makan', 'makan siang', [[22,14],[24,15.5]]),
+      npcSeg(780, 1050, 'int_toko_ashari', 10, 4.2, 'kerja', 'melayani pembeli', [[10,4.2],[6,4.2],[13,8],[5,8]]),
+      npcSeg(1050, 1140, 'desa', 24, 12, 'jalan', 'jalan sore', [[24,12],[20,14],[27,11]]),
+      npcSeg(1140, 1200, 'int_toko_ashari', 9, 7.5, 'kerja', 'menghitung stok benih', [[9,7.5],[13,8],[5,8]]),
+      npcSleep('int_toko_ashari', 14, 8)
+    ],
+    siels: [
+      npcSeg(360, 540, 'setu', 19, 18, 'kerja', 'menyiapkan gazebo Setu', [[19,18],[22,16],[16,19],[24,12]]),
+      npcSeg(540, 720, 'setu', 15, 14, 'kerja', 'memandu wisata Setu', [[15,14],[18,12],[12,16],[20,14]]),
+      npcSeg(720, 780, 'int_rumah_siels', 9, 6, 'makan', 'makan siang', [[9,6],[12,7.5]]),
+      npcSeg(780, 1020, 'setu', 7, 18, 'ngobrol', 'bercerita budaya Betawi', [[7,18],[10,16],[18,18],[22,14]]),
+      npcSeg(1020, 1140, 'int_rumah_siels', 9, 5, 'kerja', 'membereskan rumah Betawi', [[9,5],[5,7.5],[13,7.5]]),
+      npcSeg(1140, 1200, 'setu', 20, 17, 'duduk', 'menikmati senja Setu', [[20,17],[17,18]]),
+      npcSleep('int_rumah_siels', 14, 8)
+    ],
+    ran: [
+      npcSeg(360, 540, 'pantai', 16, 16, 'mancing', 'memancing di dermaga', [[16,16],[18,17],[14,15]]),
+      npcSeg(540, 720, 'pantai', 20, 13, 'kerja', 'memeriksa perahu', [[20,13],[23,14],[17,12],[26,15]]),
+      npcSeg(720, 780, 'int_pondok_ran', 8, 6, 'makan', 'makan siang', [[8,6],[11,7.5]]),
+      npcSeg(780, 1020, 'pantai', 16, 15, 'mancing', 'memancing sore', [[16,15],[19,16],[13,14]]),
+      npcSeg(1020, 1140, 'int_pondok_ran', 9, 5, 'kerja', 'merapikan jaring ikan', [[9,5],[5,7.5],[13,7.5]]),
+      npcSeg(1140, 1200, 'pantai', 21, 12, 'duduk', 'melihat senja pantai', [[21,12],[18,13]]),
+      npcSleep('int_pondok_ran', 13, 8)
+    ],
+    yupi: [
+      npcSeg(360, 450, 'kawasan_barat', 21, 9.6, 'menyapu', 'menyapu teras warung kopi', [[21,9.6],[19,10.4],[23,10.2]]),
+      npcSeg(450, 720, 'int_warung_yupi', 8, 4.2, 'kerja', 'meracik kopi', [[8,4.2],[11,4.2],[5,7.5],[13,7.5]]),
+      npcSeg(720, 780, 'kawasan_barat', 16, 13, 'makan', 'makan siang', [[16,13],[14,11]]),
+      npcSeg(780, 1140, 'int_warung_yupi', 10, 4.2, 'kerja', 'menyeduh kopi untuk tamu', [[10,4.2],[6,4.2],[13,8],[5,8]]),
+      npcSeg(1140, 1230, 'kawasan_barat', 19, 11, 'jalan', 'jalan malam sebentar', [[19,11],[16,13],[22,12]]),
+      npcSleep('int_warung_yupi', 14, 8)
+    ],
+    budi: [
+      npcSeg(360, 480, 'kawasan_utara', 16, 10, 'menyapu', 'menyapu halaman rumah kades', [[16,10],[13,11],[19,11]]),
+      npcSeg(480, 600, 'desa', 16, 13, 'jalan', 'patroli Desa Beji', [[16,13],[11,11],[22,12],[18,16]]),
+      npcSeg(600, 720, 'kawasan_utara', 16, 13, 'ngobrol', 'menyapa warga utara', [[16,13],[11,14],[21,13]]),
+      npcSeg(720, 780, 'int_rumah_kades', 9, 6, 'makan', 'makan siang', [[9,6],[12,7.5]]),
+      npcSeg(780, 900, 'int_rumah_kades', 9, 5, 'kerja', 'mengurus berkas desa', [[9,5],[5,7.5],[13,7.5]]),
+      npcSeg(900, 1020, 'desa', 18, 14, 'jalan', 'keliling desa sore', [[18,14],[13,12],[24,13]]),
+      npcSeg(1020, 1140, 'kawasan_utara', 15, 12, 'jalan', 'pulang ke kawasan utara', [[15,12],[18,14],[12,11]]),
+      npcSeg(1140, 1200, 'int_rumah_kades', 9, 7.5, 'kerja', 'membereskan berkas', [[9,7.5],[13,8]]),
+      npcSleep('int_rumah_kades', 14, 8)
+    ],
+    joko: [
+      npcSeg(360, 450, 'kawasan_utara', 25, 9.6, 'kerja', 'menyiapkan tungku besi', [[25,9.6],[23,10.4],[27,10.2]]),
+      npcSeg(450, 720, 'int_bengkel_joko', 8, 4.2, 'menempa', 'menempa besi', [[8,4.2],[11,4.2],[5,7.5],[13,7.5]]),
+      npcSeg(720, 780, 'kawasan_utara', 20, 13, 'makan', 'makan siang', [[20,13],[22,14.5]]),
+      npcSeg(780, 1020, 'int_bengkel_joko', 10, 4.2, 'menempa', 'menempa alat tani', [[10,4.2],[6,4.2],[13,8]]),
+      npcSeg(1020, 1140, 'kawasan_utara', 18, 12, 'jalan', 'jalan sore', [[18,12],[14,14],[22,11]]),
+      npcSeg(1140, 1200, 'int_bengkel_joko', 9, 7.5, 'kerja', 'membereskan bengkel', [[9,7.5],[13,8],[5,8]]),
+      npcSleep('int_bengkel_joko', 13, 8)
+    ],
+    ratna: [
+      npcSeg(360, 450, 'kawasan_utara', 7, 9.6, 'menyapu', 'menyapu depan perpustakaan', [[7,9.6],[5,10.4],[9,10.2]]),
+      npcSeg(450, 720, 'int_perpustakaan', 8, 4.2, 'kerja', 'menyusun buku', [[8,4.2],[11,5],[5,7.5],[13,7.5]]),
+      npcSeg(720, 780, 'kawasan_utara', 12, 14, 'makan', 'makan siang', [[12,14],[10,12]]),
+      npcSeg(780, 1020, 'int_perpustakaan', 10, 5, 'kerja', 'membantu pembaca', [[10,5],[6,4.2],[13,8]]),
+      npcSeg(1020, 1110, 'desa', 14, 13, 'jalan', 'jalan sore ke desa', [[14,13],[18,12],[11,15]]),
+      npcSeg(1110, 1200, 'int_perpustakaan', 9, 7.5, 'kerja', 'merapikan rak buku', [[9,7.5],[13,8],[5,8]]),
+      npcSleep('int_perpustakaan', 13, 8)
+    ],
+    sinta: [
+      npcSeg(360, 480, 'int_aula_ultah', 9, 6, 'kerja', 'menyiapkan Aula Ulang Tahun', [[9,6],[12,7],[5,8],[13,8]]),
+      npcSeg(480, 720, 'int_aula_ultah', 11, 5.5, 'kerja', 'menyambut tamu aula', [[11,5.5],[8,7],[13,7],[6,8.5]]),
+      npcSeg(720, 780, 'alun', 11, 17.8, 'makan', 'makan siang di alun-alun', [[11,17.8],[14,16]]),
+      npcSeg(780, 1080, 'int_aula_ultah', 10, 6, 'kerja', 'menyiapkan kue dan galeri foto', [[10,6],[13,7.5],[5,7.5],[12,8.5]]),
+      npcSeg(1080, 1200, 'alun', 17, 14, 'jalan', 'jalan sore di alun-alun', [[17,14],[12,16],[22,15],[17,19]]),
+      npcSeg(1200, 1260, 'int_aula_ultah', 9, 7.5, 'kerja', 'membereskan aula', [[9,7.5],[13,8],[5,8]]),
+      npcSleep('int_aula_ultah', 14, 8)
+    ],
+    sari: [
+      npcSeg(360, 450, 'setu', 28, 15.5, 'menyapu', 'menyapu depan warung kuliner', [[28,15.5],[26,14],[30,14.5]]),
+      npcSeg(450, 720, 'int_warung_kuliner', 8, 4.2, 'kerja', 'memasak nasi uduk', [[8,4.2],[11,4.2],[5,7.5],[13,7.5]]),
+      npcSeg(720, 780, 'setu', 22, 16, 'makan', 'makan siang', [[22,16],[20,18]]),
+      npcSeg(780, 1140, 'int_warung_kuliner', 10, 4.2, 'kerja', 'melayani pembeli kuliner', [[10,4.2],[6,4.2],[13,8],[5,8]]),
+      npcSeg(1140, 1200, 'setu', 24, 14, 'jalan', 'jalan sore di Setu', [[24,14],[20,16],[27,12]]),
+      npcSleep('int_warung_kuliner', 13, 8)
+    ],
+    bima: [
+      npcSeg(360, 480, 'kawasan_timur', 11, 9.6, 'kerja', 'menyiapkan paket kurir', [[11,9.6],[9,11],[14,11]]),
+      npcSeg(480, 600, 'desa', 14, 13, 'kerja', 'mengantar paket ke desa', [[14,13],[20,12],[26,13],[17,16]]),
+      npcSeg(600, 720, 'kawasan_barat', 14, 11, 'kerja', 'mengantar paket ke barat', [[14,11],[10,13],[20,12],[16,15]]),
+      npcSeg(720, 780, 'desa', 18, 15, 'makan', 'makan siang', [[18,15],[16,13]]),
+      npcSeg(780, 900, 'kawasan_timur', 15, 12, 'kerja', 'mengantar paket ke timur', [[15,12],[20,13],[11,14]]),
+      npcSeg(900, 1020, 'hutan', 16, 12, 'kerja', 'mengantar kabar ke hutan', [[16,12],[12,14],[21,11]]),
+      npcSeg(1020, 1140, 'int_pos_kurir', 9, 5, 'kerja', 'menyortir surat dan paket', [[9,5],[5,7.5],[13,7.5]]),
+      npcSeg(1140, 1200, 'kawasan_timur', 13, 11, 'jalan', 'jalan sore', [[13,11],[17,13],[10,14]]),
+      npcSleep('int_pos_kurir', 13, 8)
+    ],
+    arga: [
+      npcSeg(360, 480, 'hutan', 25, 9, 'kerja', 'berpatroli di Hutan Beji', [[25,9],[28,12],[22,14],[29,8]]),
+      npcSeg(480, 660, 'int_pondok_pemburu', 8, 4.2, 'kerja', 'menjaga pondok pemburu', [[8,4.2],[11,4.2],[5,7.5],[13,7.5]]),
+      npcSeg(660, 780, 'hutan', 20, 15, 'kerja', 'mencari jamur dan beri', [[20,15],[16,17],[24,16],[12,13]]),
+      npcSeg(780, 840, 'int_pondok_pemburu', 9, 6, 'makan', 'makan siang', [[9,6],[12,7.5]]),
+      npcSeg(840, 1020, 'pegunungan', 10, 12, 'kerja', 'mengamati jejak di pegunungan', [[10,12],[14,10],[7,14],[18,12]]),
+      npcSeg(1020, 1140, 'hutan', 26, 10, 'kerja', 'patroli sore hutan', [[26,10],[22,12],[29,14]]),
+      npcSeg(1140, 1260, 'int_pondok_pemburu', 9, 5, 'kerja', 'membereskan hasil hutan', [[9,5],[13,7.5],[5,7.5]]),
+      npcSleep('int_pondok_pemburu', 14, 8)
+    ],
+    bara: [
+      npcSeg(360, 540, 'pegunungan', 13, 10, 'menambang', 'menambang bijih pegunungan', [[13,10],[16,8],[11,12],[19,11]]),
+      npcSeg(540, 720, 'goa', 10, 11, 'menambang', 'menambang di Goa Kristal', [[10,11],[14,13],[7,14],[18,11]]),
+      npcSeg(720, 780, 'int_rumah_kurcaci', 7, 6, 'makan', 'makan siang', [[7,6],[10,7.5]]),
+      npcSeg(780, 1020, 'pegunungan', 15, 12, 'menambang', 'mengetuk batu bijih', [[15,12],[18,14],[12,10]]),
+      npcSeg(1020, 1140, 'int_rumah_kurcaci', 7, 5, 'kerja', 'menyortir bijih kurcaci', [[7,5],[11,4.2],[5,7.5]]),
+      npcSeg(1140, 1260, 'pegunungan', 10, 17, 'jalan', 'jalan sore di pegunungan', [[10,17],[7,15],[14,18]]),
+      npcSleep('int_rumah_kurcaci', 13, 8)
+    ],
+    luma: [
+      npcSeg(360, 540, 'int_rumah_kurcaci', 9, 4.2, 'kerja', 'menjaga kristal kurcaci', [[9,4.2],[12,4.2],[5,7.5]]),
+      npcSeg(540, 720, 'pegunungan', 8, 18, 'kerja', 'memeriksa kristal pegunungan', [[8,18],[11,17],[6,15],[14,18]]),
+      npcSeg(720, 780, 'int_rumah_kurcaci', 10, 6, 'makan', 'makan siang', [[10,6],[7,7.5]]),
+      npcSeg(780, 1020, 'int_rumah_kurcaci', 10, 4.2, 'kerja', 'melayani pembeli bijih', [[10,4.2],[6,4.2],[13,7.5]]),
+      npcSeg(1020, 1140, 'pegunungan', 9, 16, 'jalan', 'jalan sore menjaga kristal', [[9,16],[12,18],[6,14]]),
+      npcSeg(1140, 1260, 'int_rumah_kurcaci', 9, 7.5, 'kerja', 'membereskan kristal', [[9,7.5],[13,8],[5,8]]),
+      npcSleep('int_rumah_kurcaci', 14, 8)
+    ],
+    tiko: [
+      npcSeg(360, 540, 'pegunungan', 7, 18, 'ngobrol', 'bercerita di pegunungan', [[7,18],[10,17],[5,15]]),
+      npcSeg(540, 720, 'int_rumah_kurcaci', 5, 6, 'duduk', 'bercerita di Rumah Kurcaci', [[5,6],[8,7.5],[12,6]]),
+      npcSeg(720, 780, 'int_rumah_kurcaci', 8, 6, 'makan', 'makan siang', [[8,6],[11,7.5]]),
+      npcSeg(780, 1020, 'pegunungan', 11, 17, 'jalan', 'jalan pelan di pegunungan', [[11,17],[8,15],[14,18],[6,19]]),
+      npcSeg(1020, 1140, 'int_rumah_kurcaci', 6, 6, 'ngobrol', 'memberi nasihat kurcaci muda', [[6,6],[10,7.5],[13,6]]),
+      npcSeg(1140, 1260, 'pegunungan', 8, 16, 'duduk', 'duduk menikmati gunung', [[8,16],[11,17]]),
+      npcSleep('int_rumah_kurcaci', 12, 8)
+    ],
+    wira: [
+      npcSeg(360, 480, 'pegunungan', 14, 13, 'kerja', 'menyiapkan arang tempa', [[14,13],[17,12],[11,14]]),
+      npcSeg(480, 720, 'int_bengkel_tempa', 8, 4.2, 'menempa', 'menempa besi dan batu', [[8,4.2],[11,4.2],[5,7.5],[13,7.5]]),
+      npcSeg(720, 780, 'pegunungan', 16, 14, 'makan', 'makan siang', [[16,14],[13,12]]),
+      npcSeg(780, 1080, 'int_bengkel_tempa', 10, 4.2, 'menempa', 'meng-upgrade alat tani', [[10,4.2],[6,4.2],[13,8]]),
+      npcSeg(1080, 1200, 'pegunungan', 12, 12, 'jalan', 'jalan sore di pegunungan', [[12,12],[16,11],[9,14]]),
+      npcSleep('int_bengkel_tempa', 14, 8)
+    ],
+    penjaga1: [
+      npcSeg(360, 720, 'goa', 15, 11, 'kerja', 'menjaga Lantai 1 Goa Kristal', [[15,11],[11,9],[19,12],[15,15]]),
+      npcSeg(720, 780, 'goa', 13, 14, 'duduk', 'istirahat menjaga goa', [[13,14],[17,14]]),
+      npcSeg(780, 1200, 'goa', 16, 11, 'kerja', 'berpatroli Lantai 1', [[16,11],[20,9],[12,12],[17,16]]),
+      npcSleep('goa', 8, 18)
+    ],
+    penjaga2: [
+      npcSeg(360, 720, 'goa_lantai2', 15, 11, 'kerja', 'menjaga Lantai 2 Goa Kristal', [[15,11],[11,9],[19,12],[15,15]]),
+      npcSeg(720, 780, 'goa_lantai2', 13, 14, 'duduk', 'istirahat menjaga goa', [[13,14],[17,14]]),
+      npcSeg(780, 1200, 'goa_lantai2', 16, 11, 'kerja', 'berpatroli Lantai 2', [[16,11],[20,9],[12,12],[17,16]]),
+      npcSleep('goa_lantai2', 8, 18)
+    ],
+    penjaga3: [
+      npcSeg(360, 720, 'goa_lantai3', 15, 11, 'kerja', 'menjaga Lantai 3 Goa Kristal', [[15,11],[11,9],[19,12],[15,15]]),
+      npcSeg(720, 780, 'goa_lantai3', 13, 14, 'duduk', 'istirahat menjaga goa', [[13,14],[17,14]]),
+      npcSeg(780, 1200, 'goa_lantai3', 16, 11, 'kerja', 'berpatroli Lantai 3', [[16,11],[20,9],[12,12],[17,16]]),
+      npcSleep('goa_lantai3', 8, 18)
+    ]
+  };
+  var NPC_BUBBLE = {
+    kerja: 'Kerja', menyapu: 'Menyapu', menyiram: 'Menyiram', makan: 'Makan',
+    duduk: 'Istirahat', ngobrol: 'Ngobrol', mancing: 'Mancing', menempa: 'Menempa',
+    menggergaji: 'Menggergaji', menambang: 'Menambang', jalan: 'Jalan-jalan',
+    tidur: 'Zzz', merayakan: 'Festival!', berteduh: 'Berteduh', menyapa: 'Halo!'
+  };
+  function npcHomeSeg(npc) {
+    var r = NPC_ROUTINES[npc.id] || [];
+    for (var i = 0; i < r.length; i++) if (r[i].doing === 'tidur') return r[i];
+    return npcSeg(0, 1440, npc.workMap || npc.homeMap, 9, 6, 'tidur', 'tidur', [[9, 6]]);
+  }
+  function npcCurrentSeg(npc) {
     if (npc.id === 'budi' && !state.tutorialSkipped && state.tutorialStep === 0 && !hasTool('cangkul')) {
-      return { map: 'kebun', x: 15.2 * T, y: 8.5 * T, dir: 'right', hiding: false };
+      return { key: 'tutorial', map: 'kebun', x: 15.2, y: 8.5, doing: 'ngobrol',
+        activity: 'menunggu memberi cangkul', spots: [[15.2, 8.5]] };
     }
-    // Saat festival aktif di Alun-alun, warga berkumpul di Alun-alun!
     if (isFestivalHappening()) {
       var idx = HM.NPCS.findIndex(function (n) { return n.id === npc.id; });
-      var col = idx % 5;
-      var row = Math.floor(idx / 5);
-      return {
-        map: 'alun',
-        x: (11 + col * 3) * T,
-        y: (9 + row * 3.2) * T,
-        dir: 'down',
-        hiding: false
-      };
+      var fx = 9 + (idx % 6) * 3.2, fy = 10 + Math.floor(idx / 6) * 3.4;
+      return { key: 'festival', map: 'alun', x: fx, y: fy, doing: 'merayakan',
+        activity: 'merayakan festival', spots: [[fx, fy], [fx + 1.2, fy + 0.8], [fx - 1.1, fy + 0.7]] };
     }
-    var h = currentHour();
-    var sch = npc.schedule;
-    var cur = sch[0];
-    for (var i = 0; i < sch.length; i++) {
-      if (h >= sch[i].hour) cur = sch[i];
+    var minute = state.minute % 1440;
+    var routine = NPC_ROUTINES[npc.id] || [];
+    var seg = null;
+    for (var i = 0; i < routine.length; i++) {
+      if (routine[i].doing !== 'tidur' && minute >= routine[i].from && minute < routine[i].to) { seg = routine[i]; break; }
     }
-    // Saat hujan, warga di luar ruangan berteduh di rumah/tempat kerja mereka!
-    if (state.weather === 'hujan' && !HM.WorldData.getMap(cur.map).isInterior && npc.workMap) {
-      return { map: npc.workMap, x: 9 * T, y: 6 * T, dir: 'down', hiding: true };
+    // Berangkat 25 menit game lebih awal supaya sampai tepat jam kegiatan/tidur.
+    for (var k = 0; k < routine.length; k++) {
+      var cand = routine[k].doing === 'tidur' ? null : routine[k];
+      var startAt = cand ? cand.from : null;
+      if (cand && minute < startAt && startAt - minute <= 25) { seg = cand; break; }
     }
-    return { map: cur.map, x: cur.x * T, y: cur.y * T, dir: 'down', hiding: false };
+    if (!seg) {
+      var lastEnd = 0;
+      routine.forEach(function (r) { if (r.doing !== 'tidur') lastEnd = Math.max(lastEnd, r.to); });
+      if (minute >= lastEnd - 25 && minute < lastEnd) seg = npcHomeSeg(npc);
+    }
+    if (!seg) seg = npcHomeSeg(npc);
+    var out = { key: seg.from + '-' + seg.to + '-' + seg.map, map: seg.map, x: seg.x, y: seg.y,
+      doing: seg.doing, activity: seg.activity, spots: seg.spots };
+    // Hujan: yang di luar berteduh ke tempat kerja/rumah, tetap berkegiatan di dalam.
+    var segMap = HM.WorldData.getMap(seg.map);
+    if (state.weather === 'hujan' && seg.doing !== 'tidur' && !segMap.isInterior &&
+        seg.map.indexOf('goa') !== 0 && npc.workMap) {
+      out = { key: 'hujan-' + npc.workMap, map: npc.workMap, x: 9, y: 6, doing: 'berteduh',
+        activity: 'berteduh sambil bekerja di dalam', spots: [[9,6],[12,7.5],[5,7.5],[13,8]] };
+    }
+    return out;
   }
-
-  var NPC_ACTIVITY = {
-    cila: 'merawat pasien', arman: 'memeriksa pasien', icha: 'merangkai bunga',
-    yupi: 'meracik kopi', hadi: 'menggergaji kayu', ashari: 'menata rak toko',
-    siels: 'memandu wisata', ran: 'memancing', budi: 'menyapu halaman',
-    joko: 'menempa besi', ratna: 'menyusun buku', sari: 'memasak',
-    bima: 'mengantar paket', arga: 'berburu di hutan', wira: 'menempa alat',
-    bara: 'menambang', luma: 'menjaga kristal', tiko: 'bercerita',
-    batu: 'menjaga lantai 1', kila: 'menjaga lantai 2', raja_batu: 'menjaga lantai 3',
-    sinta: 'menyambut tamu'
-  };
-  function npcActivity(npc, rt) {
-    if (isFestivalHappening() && rt.map === 'alun') return 'merayakan festival';
-    if (state.weather === 'hujan') return 'berteduh';
-    var hr = currentHour();
-    if (hr >= 20 || hr < 6) return 'istirahat';
-    if (hr >= 12 && hr < 13) return 'makan siang';
-    return NPC_ACTIVITY[npc.id] || 'beraktivitas';
+  function computeNpcPlacement(npc) {
+    var rt = npcRuntime[npc.id];
+    if (rt) return { map: rt.map, x: rt.x, y: rt.y, dir: rt.dir, hiding: state.weather === 'hujan' };
+    var seg = npcCurrentSeg(npc);
+    return { map: seg.map, x: seg.x * T, y: seg.y * T, dir: 'down', hiding: false };
   }
-  function updateNpcs(dt) {
-    HM.NPCS.forEach(function (npc) {
-      var target = computeNpcPlacement(npc);
-      var rt = npcRuntime[npc.id];
-      if (!rt || rt.map !== target.map) {
-        npcRuntime[npc.id] = { map: target.map, x: target.x, y: target.y, dir: target.dir, moving: false, walkPhase: 0 };
-        return;
+  function npcPassable(map, tx, ty) {
+    if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) return false;
+    return !isBlocked(map, (tx + 0.5) * T, (ty + 0.62) * T);
+  }
+  function npcNearestPassable(map, tx, ty) {
+    tx = Math.max(0, Math.min(map.w - 1, Math.round(tx)));
+    ty = Math.max(0, Math.min(map.h - 1, Math.round(ty)));
+    if (npcPassable(map, tx, ty)) return [tx, ty];
+    for (var r = 1; r < 8; r++) {
+      for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        if (npcPassable(map, tx + dx, ty + dy)) return [tx + dx, ty + dy];
       }
-      if (cutscene && npc.id === 'budi') return; // Budi mengikuti pemain di cutscene
-      rt.activity = npcActivity(npc, rt);
-      rt.actT = (rt.actT || 0) + dt;
-      // Reaksi ke pemain dekat: menoleh menyapa
-      var pd = state && rt.map === state.mapId ? Math.hypot(state.player.x - rt.x, state.player.y - rt.y) : 999;
-      rt.nearPlayer = pd < 52;
-      // Aktivitas hidup di tempat tujuan: jalan pendek ke titik aktivitas,
-      // berhenti beraktivitas, sesekali ngobrol berpasangan / duduk / menyapu.
-      if (rt.wanderX === undefined) { rt.wanderX = target.x; rt.wanderY = target.y; rt.wanderT = 2 + (npc.id.length % 5); }
-      var atAnchor = Math.hypot(target.x - rt.x, target.y - rt.y) < 70;
-      if (atAnchor && !rt.nearPlayer && dt > 0) {
-        rt.wanderT -= dt;
-        if (rt.wanderT <= 0) {
-          rt.wanderT = 4 + ((rt.actT * 7 + npc.id.length * 3) % 5);
-          var indoor = HM.WorldData.getMap(rt.map).isInterior;
-          var rad = indoor ? 26 : 52;
-          var ang = (rt.actT * 1.37 + npc.id.charCodeAt(0)) % 6.283;
-          rt.wanderX = target.x + Math.cos(ang) * rad * 0.7;
-          rt.wanderY = target.y + Math.sin(ang) * rad * 0.45;
-          rt.doing = ['kerja', 'duduk', 'menyapu', 'ngobrol', 'kerja'][(Math.floor(rt.actT) + npc.id.length) % 5];
+    }
+    return [tx, ty];
+  }
+  function npcPathInMap(map, sx, sy, gx, gy) {
+    var start = npcNearestPassable(map, sx / T - 0.5, sy / T - 0.62);
+    var goal = npcNearestPassable(map, gx / T - 0.5, gy / T - 0.62);
+    var key = function (x, y) { return x + ',' + y; };
+    var open = [{ x: start[0], y: start[1], g: 0, f: 0 }];
+    var came = {}, gs = {}; gs[key(start[0], start[1])] = 0;
+    var dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+    var guard = 0;
+    while (open.length && guard++ < 4000) {
+      var bi = 0;
+      for (var i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i;
+      var cur = open.splice(bi, 1)[0];
+      if (cur.x === goal[0] && cur.y === goal[1]) {
+        var path = [], k = key(cur.x, cur.y), node = cur;
+        while (node) { path.unshift([(node.x + 0.5) * T, (node.y + 0.62) * T]); node = came[k]; k = node ? key(node.x, node.y) : null; }
+        path.push([gx, gy]);
+        return path;
+      }
+      for (var d = 0; d < dirs.length; d++) {
+        var nx = cur.x + dirs[d][0], ny = cur.y + dirs[d][1];
+        if (!npcPassable(map, nx, ny)) continue;
+        if (dirs[d][0] && dirs[d][1] && (!npcPassable(map, cur.x + dirs[d][0], cur.y) || !npcPassable(map, cur.x, cur.y + dirs[d][1]))) continue;
+        var ng = cur.g + (dirs[d][0] && dirs[d][1] ? 1.414 : 1);
+        var nk = key(nx, ny);
+        if (gs[nk] === undefined || ng < gs[nk]) {
+          gs[nk] = ng; came[nk] = cur;
+          open.push({ x: nx, y: ny, g: ng, f: ng + Math.hypot(goal[0] - nx, goal[1] - ny) });
         }
       }
-      var goalX = atAnchor ? rt.wanderX : target.x;
-      var goalY = atAnchor ? rt.wanderY : target.y;
-      var dx = goalX - rt.x;
-      var dy = goalY - rt.y;
-      var dist = Math.hypot(dx, dy);
-      if (rt.nearPlayer && dist < 70) {
-        rt.moving = false;
-        rt.dir = dirFromVec(state.player.x - rt.x, state.player.y - rt.y);
-      } else if (dist > 3) {
-        var spd = 40 * dt;
-        var stepNpc = Math.min(spd, dist);
-        rt.x += (dx / dist) * stepNpc;
-        rt.y += (dy / dist) * stepNpc;
-        rt.moving = true;
-        rt.walkPhase += stepNpc / 2.125; // sinkron jarak: 16 frame = 34px langkah
-        var adx = Math.abs(dx), ady = Math.abs(dy);
-        if (adx > ady * 2.2) rt.dir = dx > 0 ? 'right' : 'left';
-        else if (ady > adx * 2.2) rt.dir = dy > 0 ? 'down' : 'up';
-        else rt.dir = (dy > 0 ? 'down' : 'up') + '_' + (dx > 0 ? 'right' : 'left');
-      } else {
-        rt.moving = false; // fase dipertahankan, tidak menyentak saat jalan lagi
+    }
+    return [[gx, gy]];
+  }
+  function npcMapEdges(mapId) {
+    var map = HM.WorldData.getMap(mapId), edges = [];
+    (map.exits || []).forEach(function (ex) {
+      edges.push({ to: ex.toMap, fromX: (ex.x + ex.w / 2) * T, fromY: (ex.y + ex.h / 2) * T,
+        toX: (ex.toX + 0.5) * T, toY: (ex.toY + 0.62) * T });
+    });
+    (map.buildings || []).forEach(function (bd) {
+      if (!bd.target) return;
+      var inner = HM.WorldData.getMap(bd.target);
+      var spawn = inner.spawn || { x: 9, y: 9 };
+      edges.push({ to: bd.target, fromX: (bd.x + (bd.doorX || 0) + 0.5) * T, fromY: (bd.y + bd.h + 0.45) * T,
+        toX: (spawn.x + 0.5) * T, toY: (spawn.y + 0.62) * T, door: true });
+    });
+    return edges;
+  }
+  function npcRoute(rt, destMap, destX, destY) {
+    if (rt.map === destMap) {
+      return npcPathInMap(HM.WorldData.getMap(rt.map), rt.x, rt.y, destX, destY)
+        .map(function (p) { return { map: rt.map, x: p[0], y: p[1] }; });
+    }
+    // BFS antar-map lewat exit/pintu (rute mengikuti arah peta fix Mas).
+    var prev = {}, queue = [rt.map]; prev[rt.map] = null;
+    while (queue.length) {
+      var curMap = queue.shift();
+      if (curMap === destMap) break;
+      npcMapEdges(curMap).forEach(function (e) {
+        if (prev[e.to] === undefined) { prev[e.to] = { from: curMap, edge: e }; queue.push(e.to); }
+      });
+    }
+    if (prev[destMap] === undefined) return [{ map: destMap, x: destX, y: destY }];
+    var hops = [], m = destMap;
+    while (prev[m]) { hops.unshift(prev[m]); m = prev[m].from; }
+    var route = [], cx = rt.x, cy = rt.y, cmap = rt.map;
+    hops.forEach(function (hop) {
+      npcPathInMap(HM.WorldData.getMap(cmap), cx, cy, hop.edge.fromX, hop.edge.fromY)
+        .forEach(function (p) { route.push({ map: cmap, x: p[0], y: p[1] }); });
+      route.push({ map: hop.edge.to, x: hop.edge.toX, y: hop.edge.toY, teleport: true });
+      cmap = hop.edge.to; cx = hop.edge.toX; cy = hop.edge.toY;
+    });
+    npcPathInMap(HM.WorldData.getMap(destMap), cx, cy, destX, destY)
+      .forEach(function (p) { route.push({ map: destMap, x: p[0], y: p[1] }); });
+    return route;
+  }
+  function npcDirFromVec(dx, dy) {
+    var ax = Math.abs(dx), ay = Math.abs(dy);
+    if (Math.min(ax, ay) / Math.max(ax, ay) > 0.42) return (dy > 0 ? 'down' : 'up') + '_' + (dx > 0 ? 'right' : 'left');
+    return ax > ay ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  }
+  function npcPlanTo(rt, seg, spotIdx) {
+    var spot = seg.spots[spotIdx % seg.spots.length];
+    rt.route = npcRoute(rt, seg.map, spot[0] * T, spot[1] * T);
+    rt.routeIdx = 0;
+    rt.spotIdx = spotIdx;
+    rt.mode = 'travel';
+    rt.stuckT = 0; rt.lastX = rt.x; rt.lastY = rt.y;
+  }
+  function updateNpcs(dt) {
+    var dayKey = state.stats.daysPlayed + ':' + Math.floor(state.minute / 1440);
+    HM.NPCS.forEach(function (npc, npcIdx) {
+      var seg = npcCurrentSeg(npc);
+      var rt = npcRuntime[npc.id];
+      if (!rt || rt.dayKey !== dayKey) {
+        // Penempatan awal hari/load saja; setelah itu semua perpindahan berjalan.
+        var spot0 = seg.spots[npcIdx % seg.spots.length];
+        rt = npcRuntime[npc.id] = { map: seg.map, x: spot0[0] * T, y: spot0[1] * T, dir: 'down',
+          moving: false, walkPhase: (npcIdx * 3) % 16, segKey: seg.key, dayKey: dayKey,
+          mode: seg.doing === 'tidur' ? 'sleep' : 'activity', doing: seg.doing,
+          activity: seg.activity, bubble: NPC_BUBBLE[seg.doing] || 'Kerja',
+          spotIdx: npcIdx % seg.spots.length, spotT: 7 + (npcIdx % 5) * 2.3,
+          actT: npcIdx * 1.7, greetT: 0, greetCd: 0, chatT: 0, chatCd: 12 + npcIdx * 2,
+          route: [], routeIdx: 0, idleT: 0, stuckT: 0 };
+        if (dt === 0) return;
+      }
+      if (cutscene && npc.id === 'budi') return;
+      rt.actT += dt;
+      rt.greetCd = Math.max(0, rt.greetCd - dt);
+      rt.chatCd = Math.max(0, rt.chatCd - dt);
+      // Ganti blok rutinitas / hujan / festival: jalan ke tempat baru, tidak teleport.
+      if (rt.segKey !== seg.key) {
+        rt.segKey = seg.key;
+        rt.doing = seg.doing; rt.activity = seg.activity;
+        npcPlanTo(rt, seg, npcIdx % seg.spots.length);
+      }
+      rt.activity = rt.mode === 'travel' ? ('berjalan untuk ' + seg.activity) : seg.activity;
+      rt.doing = rt.mode === 'travel' ? 'jalan' : seg.doing;
+      rt.bubble = NPC_BUBBLE[rt.doing] || 'Kerja';
+      // Sapa pemain: berhenti maksimal 2,2 detik, lalu lanjut (tidak diam terus).
+      var pd = rt.map === state.mapId ? Math.hypot(state.player.x - rt.x, state.player.y - rt.y) : 9999;
+      rt.nearPlayer = pd < 58;
+      if (rt.nearPlayer && rt.greetCd <= 0 && seg.doing !== 'tidur') {
+        rt.greetT = 2.2; rt.greetCd = 24;
+      }
+      if (rt.greetT > 0) {
+        rt.greetT -= dt; rt.moving = false; rt.modeBeforeGreet = rt.mode;
+        rt.dir = npcDirFromVec(state.player.x - rt.x, state.player.y - rt.y);
+        rt.bubble = 'Halo!'; rt.doing = 'menyapa'; rt.activity = 'menyapa kamu';
+        rt.idleT = 0;
+        return;
+      }
+      if (rt.chatT > 0) {
+        rt.chatT -= dt; rt.moving = false; rt.bubble = 'Ngobrol'; rt.doing = 'ngobrol';
+        rt.activity = 'ngobrol dengan warga'; rt.idleT = 0;
+        return;
+      }
+      if (rt.mode === 'travel') {
+        var wp = rt.route[rt.routeIdx];
+        if (!wp) {
+          rt.mode = seg.doing === 'tidur' ? 'sleep' : 'activity';
+          rt.spotT = 8 + ((npcIdx * 7 + rt.spotIdx * 3) % 6);
+          rt.moving = false;
+        } else if (wp.teleport) {
+          // Lewat pintu/exit: pindah map di titik pintu, bukan teleport antar-tempat.
+          rt.map = wp.map; rt.x = wp.x; rt.y = wp.y; rt.routeIdx++;
+          rt.moving = true;
+        } else {
+          var dx = wp.x - rt.x, dy = wp.y - rt.y, dist = Math.hypot(dx, dy);
+          if (dist < 4) { rt.routeIdx++; }
+          else {
+            var speed = npc.id === 'bima' ? 58 : (npc.small ? 42 : 47);
+            var step = Math.min(speed * dt, dist);
+            rt.x += dx / dist * step; rt.y += dy / dist * step;
+            rt.moving = true; rt.walkPhase += step / 2.125;
+            rt.dir = npcDirFromVec(dx, dy);
+          }
+          rt.stuckT += dt;
+          if (rt.stuckT > 3) {
+            if (Math.hypot(rt.x - rt.lastX, rt.y - rt.lastY) < 3 && dist >= 4) {
+              npcPlanTo(rt, seg, rt.spotIdx); // rute ulang dari posisi sekarang
+            }
+            rt.stuckT = 0; rt.lastX = rt.x; rt.lastY = rt.y;
+          }
+        }
+        rt.idleT = 0;
+        return;
+      }
+      // Mode kegiatan/tidur: animasi kerja berjalan, lalu pindah titik kegiatan.
+      rt.moving = false;
+      rt.mode = seg.doing === 'tidur' ? 'sleep' : 'activity';
+      rt.idleT = 0; // berkegiatan, bukan diam tanpa alasan
+      if (seg.doing !== 'tidur') {
+        rt.spotT -= dt;
+        if (rt.spotT <= 0) {
+          var nextSpot = (rt.spotIdx + 1) % seg.spots.length;
+          if (seg.spots.length > 1) npcPlanTo(rt, seg, nextSpot);
+          else rt.spotT = 8;
+        }
       }
     });
+    // Ngobrol berpasangan bila dua warga berdekatan di map yang sama.
+    for (var i = 0; i < HM.NPCS.length; i++) {
+      var a = npcRuntime[HM.NPCS[i].id];
+      if (!a || a.mode !== 'activity' || a.chatCd > 0 || a.chatT > 0) continue;
+      for (var j = i + 1; j < HM.NPCS.length; j++) {
+        var b = npcRuntime[HM.NPCS[j].id];
+        if (!b || b.map !== a.map || b.mode !== 'activity' || b.chatCd > 0 || b.chatT > 0) continue;
+        if (Math.hypot(a.x - b.x, a.y - b.y) < 46) {
+          a.chatT = b.chatT = 4.5; a.chatCd = b.chatCd = 45;
+          a.dir = npcDirFromVec(b.x - a.x, b.y - a.y);
+          b.dir = npcDirFromVec(a.x - b.x, a.y - b.y);
+          break;
+        }
+      }
+    }
   }
+
 
   function saveGame() {
     if (!state) return false;
