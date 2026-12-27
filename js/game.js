@@ -1,4 +1,4 @@
-/* Harvest Moon Back to Depok v22 - bundle: audio.js, assets.js, data.js, world_data.js, ultah_store.js, engine.js, main.js */
+/* Harvest Moon Back to Depok v23 - bundle: audio.js, assets.js, data.js, world_data.js, ultah_store.js, engine.js, main.js */
 ;
 
 /* ===== js/audio.js ===== */
@@ -323,6 +323,9 @@
       ['down','up','left','right','down_left','down_right','up_left','up_right'].forEach(function (d) {
         for (var i = 0; i < 16; i++) add('assets/chars/' + c + '/' + d + '_' + i + '.png');
       });
+      if (c === 'near') ['down','up','left','right','down_left','down_right','up_left','up_right'].forEach(function (d) {
+        for (var i = 0; i < 16; i++) add('assets/chars/near/run_' + d + '_' + i + '.png');
+      });
       add('assets/chars/' + c + '/portrait.png');
       ['hoe','water','harvest','fruit','chop','hammer','fish','plant','sickle','feed','pet','collect','sleep','eat','gift']
         .forEach(function (a) { add('assets/chars/' + c + '/action_' + a + '.png'); });
@@ -348,8 +351,8 @@
   // batas hits InfinityFree (dulu 3.332 request sekali loading). Byte PNG di dalam
   // paket persis file aslinya, kualitas tidak berubah. Interior bg webp besar tetap
   // file sendiri dan dimuat lazy saat masuk ruangan, peta/menu-bg juga lazy.
-  var PACK_VERSION = '20261227-btd22';
-  var PACKS = ['misc', 'player-near', 'player-nara', 'env-0', 'env-1', 'npc-0', 'npc-1', 'npc-2', 'npc-3'];
+  var PACK_VERSION = '20261227-btd23';
+  var PACKS = ['misc', 'player-near', 'player-near-run', 'player-nara', 'env-0', 'env-1', 'npc-0', 'npc-1', 'npc-2', 'npc-3'];
   var URLS = {};
   var LAZY_LOADING = {};
   function fillDomImages() {
@@ -664,6 +667,27 @@
         }
       }
 
+      // Highlight kotak target kebun: snap ke petak tanah di depan pemain,
+      // ikut arah hadap, hijau = alat/tanaman valid, kuning = belum pas.
+      if (map.id === 'kebun' && HM.Engine && HM.Engine.getFarmTarget) {
+        var ftg = HM.Engine.getFarmTarget();
+        if (ftg) {
+          var hx = ftg.x * T - camX, hy = ftg.y * T - camY;
+          var pulse = 0.72 + 0.28 * Math.sin(now * 6);
+          ctx.fillStyle = ftg.valid ? 'rgba(90,230,110,' + (0.30 * pulse) + ')' : 'rgba(255,205,70,' + (0.26 * pulse) + ')';
+          ctx.fillRect(hx + 1, hy + 1, T - 2, T - 2);
+          ctx.strokeStyle = ftg.valid ? 'rgba(60,255,110,.98)' : 'rgba(255,200,60,.98)';
+          ctx.lineWidth = 2.4;
+          ctx.strokeRect(hx + 1.2, hy + 1.2, T - 2.4, T - 2.4);
+          ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1;
+          var c = 6;
+          [[hx,hy,1,1],[hx+T,hy,-1,1],[hx,hy+T,1,-1],[hx+T,hy+T,-1,-1]].forEach(function (k) {
+            ctx.beginPath();
+            ctx.moveTo(k[0] + k[2] * c, k[1]); ctx.lineTo(k[0], k[1]); ctx.lineTo(k[0], k[1] + k[3] * c);
+            ctx.stroke();
+          });
+        }
+      }
       if (map.isInterior) {
         if (map.carpet) {
           ctx.fillStyle = map.carpet.color || '#a83a4a';
@@ -737,8 +761,9 @@
       });
       function drawChar(base, x, y, dir, moving, phase, heightPx, running) {
         var frame = moving ? (Math.floor(phase) % 16) : 0;
-        // Lari memakai siklus jalan yang sama lebih cepat, seperti Nara di v15.
-        var img = self.img(base + '/' + (dir || 'down') + '_' + frame + '.png') || self.img(base + '/down_0.png');
+        // Lari Near memakai frame lari tersendiri; karakter lain siklus jalan.
+        var img = (running && moving && self.img(base + '/run_' + (dir || 'down') + '_' + frame + '.png')) ||
+          self.img(base + '/' + (dir || 'down') + '_' + frame + '.png') || self.img(base + '/down_0.png');
         if (!img) return;
         var h = heightPx || 46, w = h * img.naturalWidth / img.naturalHeight;
         // Bayangan kaki menguat saat telapak menapak (pose stride).
@@ -959,8 +984,8 @@
   HM.ULTAH_DB_NAME = 'hmbd_ultah_media';
 
   HM.MECHANICS = {
-    walkSpeed: 64,       // px/detik (2.67 tile/detik)
-    runSpeed: 108,       // px/detik (4.5 tile/detik)
+    walkSpeed: 78,       // px/detik (3.25 tile/detik, ringan)
+    runSpeed: 128,      // px/detik (5.33 tile/detik)
     playerRadius: 7,     // hitbox kaki
     maxStamina: 100,
     hotbarSlots: 5,
@@ -3656,6 +3681,27 @@
     return { x: tx, y: ty };
   }
 
+  // Kotak target berkebun di depan pemain (snap petak tanah kebun).
+  // valid = AKSI sekarang akan berhasil di kotak itu dengan alat terpilih.
+  function getFarmTarget() {
+    if (!state || state.mapId !== 'kebun') return null;
+    var map = HM.WorldData.getMap('kebun');
+    var sr = state.landExpanded ? map.soilExpandRect : map.soilRect;
+    if (!sr) return null;
+    var ft = getFacingTile();
+    if (ft.x < sr.x || ft.x >= sr.x + sr.w || ft.y < sr.y || ft.y >= sr.y + sr.h) return null;
+    var st = state.soil[ft.x + ',' + ft.y] || { tilled: false, watered: false, crop: null, mature: false };
+    var sel = selectedItemId();
+    var valid = false, reason = '';
+    if (st.crop && st.mature) { valid = true; reason = 'panen'; }
+    else if (sel === 'sabit' && st.weed) { valid = true; reason = 'sabit'; }
+    else if (sel === 'cangkul' && !st.tilled) { valid = true; reason = 'cangkul'; }
+    else if (sel && HM.ITEMS[sel] && HM.ITEMS[sel].type === 'seed' && st.tilled && !st.crop &&
+             (!HM.ITEMS[sel].seasons || HM.ITEMS[sel].seasons.indexOf(seasonName()) !== -1)) { valid = true; reason = 'tanam'; }
+    else if (sel === 'penyiram' && st.tilled && state.player.water > 0) { valid = true; reason = 'siram'; }
+    return { x: ft.x, y: ft.y, valid: valid, reason: reason, sel: sel };
+  }
+
   function spendStamina(amt) {
     var mult = state.weather === 'panas' ? M.hotWeatherStaminaMult : 1;
     state.player.stamina = Math.max(0, state.player.stamina - amt * mult);
@@ -4420,13 +4466,12 @@
       // Input dihaluskan (low-pass) supaya goyangan kecil jari di joystick
       // tidak langsung membalik arah hadap kiri/kanan.
       if (p._sx === undefined) { p._sx = 0; p._sy = 0; p._candDir = null; p._candT = 0; }
-      var blend = 1 - Math.exp(-dt * 14);
+      var blend = 1 - Math.exp(-dt * 30); // respons ringan, hampir tanpa delay
       p._sx += (ix - p._sx) * blend;
       p._sy += (iy - p._sy) * blend;
-      if (Math.abs(ix) < 0.05 && Math.abs(p._sx) < 0.05) p._sx = 0;
-      if (Math.abs(iy) < 0.05 && Math.abs(p._sy) < 0.05) p._sy = 0;
+      if (Math.abs(ix) < 0.05 && Math.abs(iy) < 0.05) { p._sx = 0; p._sy = 0; } // lepas kontrol = berhenti, tanpa delay
       var mag = Math.hypot(p._sx, p._sy);
-      if (mag > 0.18) {
+      if (mag > 0.10) {
         var norm = Math.min(1, mag);
         var nx = p._sx / mag;
         var ny = p._sy / mag;
@@ -4441,9 +4486,9 @@
         // Analog setengah = jalan pelan, mendekati penuh = jalan cepat,
         // penuh = lari. Keyboard jalan penuh, Shift = lari.
         var spd = run ? M.runSpeed
-          : M.walkSpeed * (keyMove && joyMag < 0.18 ? 1 : Math.max(0.35, Math.min(1, norm / 0.85)));
+          : M.walkSpeed * (keyMove && joyMag < 0.18 ? 1 : Math.max(0.45, Math.min(1, norm / 0.85)));
         // Kecepatan analog mulus: akselerasi menuju target, bukan loncat.
-        var accel = 1 - Math.exp(-dt * 10);
+        var accel = 1 - Math.exp(-dt * 22); // akselerasi enak, langsung jalan
         p.vx += (nx * spd - p.vx) * accel;
         p.vy += (ny * spd - p.vy) * accel;
         p.moving = true;
@@ -4467,7 +4512,7 @@
                          (p.dir.indexOf('down') === 0 && want.indexOf('up') === 0);
           if (p._candDir === want) p._candT += dt;
           else { p._candDir = want; p._candT = 0; }
-          if (p._candT >= (opposite ? 0.12 : 0.04)) { p.dir = want; p._candDir = null; p._candT = 0; }
+          if (p._candT >= (opposite ? 0.05 : 0.015)) { p.dir = want; p._candDir = null; p._candT = 0; }
         } else { p._candDir = null; p._candT = 0; }
 
         var oldX = p.x, oldY = p.y;
@@ -4489,7 +4534,7 @@
         checkExits(map);
       } else {
         // Berhenti mulus: kecepatan meluruh, arah hadap terakhir tetap.
-        var decel = Math.exp(-dt * 12);
+        var decel = Math.exp(-dt * 18); // berhenti enak, tidak meluncur jauh
         p.vx *= decel; p.vy *= decel;
         if (Math.hypot(p.vx, p.vy) > 4) {
           var bx = p.x + p.vx * dt, by = p.y + p.vy * dt;
@@ -4626,6 +4671,7 @@
     getTransition: function () { return transition; },
     getDoorAnim: function () { return doorAnim; },
     getActionAnim: function () { return actionAnim; },
+    getFarmTarget: getFarmTarget,
     startAction: startAction,
     getCutscene: function () { return cutscene; },
     advanceCutscene: advanceCutscene,
