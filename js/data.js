@@ -13,8 +13,8 @@
   HM.ULTAH_DB_NAME = 'hmbd_ultah_media';
 
   HM.MECHANICS = {
-    walkSpeed: 64,       // px/detik (2.67 tile/detik)
-    runSpeed: 108,       // px/detik (4.5 tile/detik)
+    walkSpeed: 78,       // px/detik (3.25 tile/detik, ringan)
+    runSpeed: 128,      // px/detik (5.33 tile/detik)
     playerRadius: 7,     // hitbox kaki
     maxStamina: 100,
     hotbarSlots: 5,

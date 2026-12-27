@@ -1,4 +1,4 @@
-/* Harvest Moon Back to Depok v23 - bundle: audio.js, assets.js, data.js, world_data.js, ultah_store.js, engine.js, main.js */
+/* Harvest Moon Back to Depok v24 - bundle: audio.js, assets.js, data.js, world_data.js, ultah_store.js, engine.js, main.js */
 ;
 
 /* ===== js/audio.js ===== */
@@ -351,7 +351,7 @@
   // batas hits InfinityFree (dulu 3.332 request sekali loading). Byte PNG di dalam
   // paket persis file aslinya, kualitas tidak berubah. Interior bg webp besar tetap
   // file sendiri dan dimuat lazy saat masuk ruangan, peta/menu-bg juga lazy.
-  var PACK_VERSION = '20261227-btd23';
+  var PACK_VERSION = '20261227-btd24';
   var PACKS = ['misc', 'player-near', 'player-near-run', 'player-nara', 'env-0', 'env-1', 'npc-0', 'npc-1', 'npc-2', 'npc-3'];
   var URLS = {};
   var LAZY_LOADING = {};
